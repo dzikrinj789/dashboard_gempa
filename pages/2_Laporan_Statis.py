@@ -6,20 +6,23 @@ from streamlit_folium import st_folium
 import matplotlib.pyplot as plt
 from matplotlib.ticker import PercentFormatter
 import seaborn as sns
+import sys
+import os
+
+# Add root directory to sys.path to import utils
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from utils import load_data
 
 st.set_page_config(layout="wide", page_title="Informasi Gempa", page_icon="ℹ️")
-
-@st.cache_data
-def load_data():
-    df = pd.read_csv('data_gempa_darat.csv')
-    df['time'] = pd.to_datetime(df['time'], format='ISO8601')
-    geojson = gpd.read_file('Batas Provinsi 50m.geojson')
-    return df, geojson
 
 df_darat, gdf_provinsi = load_data()
 
 st.title("ℹ️ Laporan Analisis Statis Gempa Darat (2004-2024)")
 st.info("Halaman ini menampilkan analisis dari keseluruhan data untuk memberikan gambaran umum tanpa filter.")
+
+if df_darat.empty:
+    st.error("Data gempa tidak tersedia.")
+    st.stop()
 
 # --- Analisis 1: Pareto ---
 st.header("1. Analisis Pareto: Konsentrasi Gempa per Provinsi")
@@ -104,31 +107,39 @@ st.markdown("""
 
 # --- Analisis 4: Peta Choropleth ---
 st.header("4. Peta Choropleth dengan Detail per Provinsi")
-provinsi_counts = df_darat.groupby('provinsi').size().reset_index(name='jumlah_gempa')
-idx_max_mag = df_darat.groupby('provinsi')['mag'].idxmax()
-max_mag_events = df_darat.loc[idx_max_mag, ['provinsi', 'mag', 'time']].copy()
-max_mag_events['tahun_mag_maks'] = max_mag_events['time'].dt.year
-max_mag_events.rename(columns={'mag': 'magnitudo_maks'}, inplace=True)
-provinsi_stats = pd.merge(provinsi_counts, max_mag_events[['provinsi', 'magnitudo_maks', 'tahun_mag_maks']], on='provinsi', how='left')
-prov_col_name = next((col for col in ['PROVINSI', 'NAMOBJ'] if col in gdf_provinsi.columns), None)
-peta_data = gdf_provinsi.merge(provinsi_stats, left_on=prov_col_name, right_on='provinsi', how='left')
-peta_data['jumlah_gempa'] = peta_data['jumlah_gempa'].fillna(0).astype(int)
-peta_data['magnitudo_maks'] = peta_data['magnitudo_maks'].fillna(0)
-peta_data['tahun_mag_maks'] = peta_data['tahun_mag_maks'].fillna('N/A')
-m_static = folium.Map(location=[-2.5, 118], zoom_start=5, tiles='CartoDB positron')
-folium.Choropleth(
-    geo_data=peta_data, name='choropleth', data=peta_data,
-    columns=['provinsi', 'jumlah_gempa'], key_on=f'feature.properties.{prov_col_name}',
-    fill_color='YlOrRd', fill_opacity=0.7, line_opacity=0.2,
-    legend_name='Jumlah Total Gempa Darat'
-).add_to(m_static)
-style_function = lambda x: {'fillColor': 'transparent', 'color': 'transparent', 'weight': 0}
-tooltip = folium.features.GeoJsonTooltip(
-    fields=['provinsi', 'jumlah_gempa', 'magnitudo_maks', 'tahun_mag_maks'],
-    aliases=['Provinsi:', 'Jumlah Gempa:', 'Magnitudo Tertinggi:', 'Tahun Magnitudo Tertinggi:'],
-    style=("background-color: white; color: #333333; font-family: arial; font-size: 12px; padding: 10px;"),
-    localize=True
-)
-folium.GeoJson(peta_data, style_function=style_function, tooltip=tooltip).add_to(m_static)
-folium.LayerControl().add_to(m_static)
-st_folium(m_static, use_container_width=True, height=500, key="map_static_detail")
+
+if not gdf_provinsi.empty:
+    provinsi_counts = df_darat.groupby('provinsi').size().reset_index(name='jumlah_gempa')
+    idx_max_mag = df_darat.groupby('provinsi')['mag'].idxmax()
+    max_mag_events = df_darat.loc[idx_max_mag, ['provinsi', 'mag', 'time']].copy()
+    max_mag_events['tahun_mag_maks'] = max_mag_events['time'].dt.year
+    max_mag_events.rename(columns={'mag': 'magnitudo_maks'}, inplace=True)
+    provinsi_stats = pd.merge(provinsi_counts, max_mag_events[['provinsi', 'magnitudo_maks', 'tahun_mag_maks']], on='provinsi', how='left')
+    prov_col_name = next((col for col in ['PROVINSI', 'NAMOBJ'] if col in gdf_provinsi.columns), None)
+
+    if prov_col_name:
+        peta_data = gdf_provinsi.merge(provinsi_stats, left_on=prov_col_name, right_on='provinsi', how='left')
+        peta_data['jumlah_gempa'] = peta_data['jumlah_gempa'].fillna(0).astype(int)
+        peta_data['magnitudo_maks'] = peta_data['magnitudo_maks'].fillna(0)
+        peta_data['tahun_mag_maks'] = peta_data['tahun_mag_maks'].fillna('N/A')
+        m_static = folium.Map(location=[-2.5, 118], zoom_start=5, tiles='CartoDB positron')
+        folium.Choropleth(
+            geo_data=peta_data, name='choropleth', data=peta_data,
+            columns=['provinsi', 'jumlah_gempa'], key_on=f'feature.properties.{prov_col_name}',
+            fill_color='YlOrRd', fill_opacity=0.7, line_opacity=0.2,
+            legend_name='Jumlah Total Gempa Darat'
+        ).add_to(m_static)
+        style_function = lambda x: {'fillColor': 'transparent', 'color': 'transparent', 'weight': 0}
+        tooltip = folium.features.GeoJsonTooltip(
+            fields=['provinsi', 'jumlah_gempa', 'magnitudo_maks', 'tahun_mag_maks'],
+            aliases=['Provinsi:', 'Jumlah Gempa:', 'Magnitudo Tertinggi:', 'Tahun Magnitudo Tertinggi:'],
+            style=("background-color: white; color: #333333; font-family: arial; font-size: 12px; padding: 10px;"),
+            localize=True
+        )
+        folium.GeoJson(peta_data, style_function=style_function, tooltip=tooltip).add_to(m_static)
+        folium.LayerControl().add_to(m_static)
+        st_folium(m_static, use_container_width=True, height=500, key="map_static_detail")
+    else:
+        st.warning("Kolom nama provinsi tidak ditemukan di GeoJSON.")
+else:
+    st.warning("Data geojson tidak tersedia.")

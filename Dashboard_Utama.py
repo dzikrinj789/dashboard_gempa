@@ -1,5 +1,6 @@
 import pandas as pd
 import streamlit as st
+import datetime
 
 # Konfigurasi untuk halaman utama/beranda
 st.set_page_config(
@@ -17,8 +18,9 @@ st.markdown(
     """
     <style>
     .stApp {
-        background-image: url("https://images.unsplash.com/photo-1590484042996-3687053a8c8a?q=80&w=2070&auto=format&fit=crop");
+        background-image: linear-gradient(rgba(255,255,255,0.8), rgba(255,255,255,0.8)), url("https://images.unsplash.com/photo-1590484042996-3687053a8c8a?q=80&w=2070&auto=format&fit=crop");
         background-size: cover;
+        background-attachment: fixed;
     }
     </style>
     """,
@@ -39,4 +41,4 @@ st.info("👈 Untuk memulai, pilih halaman **Analisis Interaktif** atau **Analis
 
 st.success("Dibuat dengan ❤️ untuk Indonesia yang lebih tangguh.")
 
-st.caption(f"Update Terakhir: {pd.to_datetime('today').strftime('%d %B %Y')}")
+st.caption(f"Update Terakhir: {datetime.date.today().strftime('%d %B %Y')}")
